@@ -1,166 +1,234 @@
 # career-compass-ai-project
-<!doctype html>
-<html lang="en">
-    <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#000000" />
-        <meta name="description" content="A product of emergent.sh" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap" rel="stylesheet" />
-        <!--
-        manifest.json provides metadata used when your web app is installed on a
-        user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/
-        -->
-        <!--
-        Notice the use of  in the tags above.
-        It will be replaced with the URL of the `public` folder during the build.
-        Only files inside the `public` folder can be referenced from the HTML.
+from fastapi import FastAPI, APIRouter, HTTPException
+from dotenv import load_dotenv
+from starlette.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+import os
+import logging
+from pathlib import Path
+from pydantic import BaseModel, Field, ConfigDict
+from typing import List, Optional
+import uuid
+from datetime import datetime, timezone
+from emergentintegrations.llm.chat import LlmChat, UserMessage
 
-        Unlike "/favicon.ico" or "favicon.ico", "/favicon.ico" will
-        work correctly both with client-side routing and a non-root public URL.
-        Learn how to configure a non-root public URL by running `npm run build`.
-        -->
-        <title>Emergent | Fullstack App</title>
-        <script>window.addEventListener("error",function(e){if(e.error instanceof DOMException&&e.error.name==="DataCloneError"&&e.message&&e.message.includes("PerformanceServerTiming")){e.stopImmediatePropagation();e.preventDefault()}},true);</script>
-        <script src="https://assets.emergent.sh/scripts/emergent-main.js"></script>
-    <script defer src="/static/js/bundle.js"></script><script>
-if(window.self!==window.top){
-  var s=document.createElement("script");s.src="/visual-edit-overlay.js";document.head.appendChild(s);
-  window.tailwind=window.tailwind||{};tailwind.config={corePlugins:{preflight:false}};var t=document.createElement("script");t.src="https://cdn.tailwindcss.com";document.head.appendChild(t);
-}
-</script>
-</head>
-    <body>
-        <noscript>You need to enable JavaScript to run this app.</noscript>
-        <div id="root"></div>
-        <!--
-      This HTML file is a template.
-      If you open it directly in the browser, you will see an empty page.
 
-      You can add webfonts, meta tags, or analytics to this file.
-      The build step will place the bundled scripts into the <body> tag.
+ROOT_DIR = Path(__file__).parent
+load_dotenv(ROOT_DIR / '.env')
 
-      To begin the development, run `npm start` or `yarn start`.
-      To create a production bundle, use `npm run build` or `yarn build`.
-    -->
-        <a
-            id="emergent-badge"
-            target="_blank"
-            href="https://app.emergent.sh/?utm_source=emergent-badge"
-            style="
-                display: inline-flex !important;
-                box-sizing: border-box;
-                width: 178px;
-                height: 40px;
-                padding: 8px 12px 8px 12px;
-                align-items: center !important;
-                gap: 8px;
-                border-radius: 50px !important;
-                background: #000 !important;
-                position: fixed !important;
-                bottom: 16px;
-                right: 16px;
-                text-decoration: none;
-                font-family: -apple-system, BlinkMacSystemFont,
-                    &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell,
-                    &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;,
-                    sans-serif !important;
-                font-size: 12px !important;
-                z-index: 9999 !important;
-            "
-        >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M15.5702 8.13142C15.7729 8.0412 16.0007 8.18878 15.9892 8.4103C15.8374 11.3192 14.0965 14.0405 11.2531 15.3065C8.40964 16.5725 5.2224 16.0453 2.95912 14.2117C2.78676 14.072 2.82955 13.804 3.03219 13.7137L4.95677 12.8568C5.04866 12.8159 5.15446 12.823 5.24204 12.8725C6.73377 13.7153 8.59176 13.8649 10.2772 13.1145C11.9626 12.3641 13.0947 10.8833 13.4665 9.21075C13.4883 9.11256 13.5539 9.02918 13.6457 8.98827L15.5702 8.13142Z" fill="white"/>
-                <path fill-rule="evenodd" clip-rule="evenodd" d="M15.3066 4.74698L15.5067 5.19653C15.5759 5.35178 15.5061 5.53366 15.3508 5.60278L1.29992 11.8586C1.14467 11.9278 0.962794 11.8579 0.893675 11.7027L0.701732 11.2716L0.693457 11.2531C-1.10317 7.21778 0.711626 2.49007 4.74692 0.693443C8.78221 -1.10318 13.51 0.711693 15.3066 4.74698ZM2.82356 8.55367C2.63552 8.63739 2.41991 8.51617 2.40853 8.31065C2.28373 6.05724 3.53858 3.85787 5.72286 2.88536C7.90715 1.91286 10.3813 2.45199 11.9724 4.05256C12.1175 4.19854 12.0633 4.43988 11.8753 4.5236L2.82356 8.55367Z" fill="white"/>
-            </svg>
-            <p
-                style="
-                    color: #FFF !important;
-                    font-family: 'Inter', sans-serif !important;
-                    font-size: 13px !important;
-                    font-style: normal !important;
-                    font-weight: 600 !important;
-                    line-height: 20px !important;
-                    margin: 0 !important;
-                    white-space: nowrap !important;
-                "
-            >
-                Made with Emergent
-            </p>
-        </a>
-        <script>
-            !(function (t, e) {
-                var o, n, p, r;
-                e.__SV ||
-                    ((window.posthog = e),
-                    (e._i = []),
-                    (e.init = function (i, s, a) {
-                        function g(t, e) {
-                            var o = e.split(".");
-                            2 == o.length && ((t = t[o[0]]), (e = o[1])),
-                                (t[e] = function () {
-                                    t.push(
-                                        [e].concat(
-                                            Array.prototype.slice.call(
-                                                arguments,
-                                                0,
-                                            ),
-                                        ),
-                                    );
-                                });
-                        }
-                        ((p = t.createElement("script")).type =
-                            "text/javascript"),
-                            (p.crossOrigin = "anonymous"),
-                            (p.async = !0),
-                            (p.src =
-                                s.api_host.replace(
-                                    ".i.posthog.com",
-                                    "-assets.i.posthog.com",
-                                ) + "/static/array.js"),
-                            (r =
-                                t.getElementsByTagName(
-                                    "script",
-                                )[0]).parentNode.insertBefore(p, r);
-                        var u = e;
-                        for (
-                            void 0 !== a ? (u = e[a] = []) : (a = "posthog"),
-                                u.people = u.people || [],
-                                u.toString = function (t) {
-                                    var e = "posthog";
-                                    return (
-                                        "posthog" !== a && (e += "." + a),
-                                        t || (e += " (stub)"),
-                                        e
-                                    );
-                                },
-                                u.people.toString = function () {
-                                    return u.toString(1) + ".people (stub)";
-                                },
-                                o =
-                                    "init me ws ys ps bs capture je Di ks register register_once register_for_session unregister unregister_for_session Ps getFeatureFlag getFeatureFlagPayload isFeatureEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSurveysLoaded onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey canRenderSurveyAsync identify setPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException loadToolbar get_property getSessionProperty Es $s createPersonProfile Is opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing Ss debug xs getPageViewId captureTraceFeedback captureTraceMetric".split(
-                                        " ",
-                                    ),
-                                n = 0;
-                            n < o.length;
-                            n++
-                        )
-                            g(u, o[n]);
-                        e._i.push([i, s, a]);
-                    }),
-                    (e.__SV = 1));
-            })(document, window.posthog || []);
-            posthog.init("phc_xAvL2Iq4tFmANRE7kzbKwaSqp1HJjN7x48s3vr0CMjs", {
-                api_host: "https://us.i.posthog.com",
-                person_profiles: "identified_only", // or 'always' to create profiles for anonymous users as well,
-                session_recording: {
-                    recordCrossOriginIframes: true,
-                    capturePerformance: false,
-                },
-            });
-        </script>
-    <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"7f7b0fd8732c4326aae4b9d58d5c514a","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9e46cf193ebab2fd',t:'MTc3NDg3MDUwNg=='};var a=document.createElement('script');a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
-</html>
+mongo_url = os.environ['MONGO_URL']
+client = AsyncIOMotorClient(mongo_url)
+db = client[os.environ['DB_NAME']]
+
+app = FastAPI()
+api_router = APIRouter(prefix="/api")
+
+
+class StudentProfileInput(BaseModel):
+    name: str
+    age: int
+    education_level: str
+    academic_scores: dict
+    favorite_subjects: List[str]
+    academic_strengths: List[str]
+    interests: List[str]
+    skills: List[str]
+    personality_traits: List[str]
+    dream_jobs: List[str]
+    work_preferences: List[str]
+    salary_expectations: str
+
+
+class StudentProfile(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    age: int
+    education_level: str
+    academic_scores: dict
+    favorite_subjects: List[str]
+    academic_strengths: List[str]
+    interests: List[str]
+    skills: List[str]
+    personality_traits: List[str]
+    dream_jobs: List[str]
+    work_preferences: List[str]
+    salary_expectations: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class CareerRecommendation(BaseModel):
+    career_title: str
+    description: str
+    match_score: int
+    required_subjects: List[str]
+    skill_roadmap: List[str]
+    recommended_courses: List[str]
+    salary_range: str
+    job_market_trend: str
+    growth_outlook: str
+    category: str
+
+
+class CareerAnalysis(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    student_id: str
+    student_name: str
+    recommendations: List[CareerRecommendation]
+    analysis_summary: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+@api_router.get("/")
+async def root():
+    return {"message": "AI Career Guidance API"}
+
+
+@api_router.post("/student/profile", response_model=StudentProfile)
+async def create_student_profile(profile_input: StudentProfileInput):
+    profile = StudentProfile(**profile_input.model_dump())
+    doc = profile.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.student_profiles.insert_one(doc)
+    return profile
+
+
+@api_router.post("/career/analyze")
+async def analyze_career(profile_input: StudentProfileInput):
+    try:
+        api_key = os.environ.get('EMERGENT_LLM_KEY')
+        if not api_key:
+            raise HTTPException(status_code=500, detail="API key not configured")
+        
+        profile = StudentProfile(**profile_input.model_dump())
+        profile_doc = profile.model_dump()
+        profile_doc['created_at'] = profile_doc['created_at'].isoformat()
+        await db.student_profiles.insert_one(profile_doc)
+        
+        chat = LlmChat(
+            api_key=api_key,
+            session_id=f"career_analysis_{profile.id}",
+            system_message="You are an expert career counselor and guidance advisor with deep knowledge of various career paths, educational requirements, skill development, and job market trends. Provide personalized, actionable career recommendations based on student profiles."
+        ).with_model("openai", "gpt-5.2")
+        
+        prompt = f"""
+Analyze this student profile and provide 5 personalized career recommendations:
+
+Student Profile:
+- Name: {profile.name}
+- Age: {profile.age}
+- Education Level: {profile.education_level}
+- Academic Scores: {profile.academic_scores}
+- Favorite Subjects: {', '.join(profile.favorite_subjects)}
+- Academic Strengths: {', '.join(profile.academic_strengths)}
+- Interests: {', '.join(profile.interests)}
+- Skills: {', '.join(profile.skills)}
+- Personality Traits: {', '.join(profile.personality_traits)}
+- Dream Jobs: {', '.join(profile.dream_jobs)}
+- Work Preferences: {', '.join(profile.work_preferences)}
+- Salary Expectations: {profile.salary_expectations}
+
+Provide your response in this exact JSON format:
+{{
+  "analysis_summary": "A brief 2-3 sentence summary of the student's profile and career potential",
+  "recommendations": [
+    {{
+      "career_title": "Career name",
+      "description": "Detailed description of the career (2-3 sentences)",
+      "match_score": 95,
+      "required_subjects": ["Subject 1", "Subject 2", "Subject 3"],
+      "skill_roadmap": ["Skill 1", "Skill 2", "Skill 3", "Skill 4"],
+      "recommended_courses": ["Course 1", "Course 2", "Course 3"],
+      "salary_range": "$XX,XXX - $XXX,XXX per year",
+      "job_market_trend": "Growing/Stable/Declining",
+      "growth_outlook": "Brief outlook description",
+      "category": "Tech/Creative/Business/Science/Healthcare/Engineering/Arts"
+    }}
+  ]
+}}
+
+Ensure match_score is between 70-99. Provide exactly 5 career recommendations ranked by match score.
+"""
+        
+        user_message = UserMessage(text=prompt)
+        response = await chat.send_message(user_message)
+        
+        import json
+        analysis_data = json.loads(response)
+        
+        recommendations = [
+            CareerRecommendation(**rec) for rec in analysis_data['recommendations']
+        ]
+        
+        analysis = CareerAnalysis(
+            student_id=profile.id,
+            student_name=profile.name,
+            recommendations=recommendations,
+            analysis_summary=analysis_data['analysis_summary']
+        )
+        
+        analysis_doc = analysis.model_dump()
+        analysis_doc['created_at'] = analysis_doc['created_at'].isoformat()
+        await db.career_analyses.insert_one(analysis_doc)
+        
+        return analysis
+        
+    except json.JSONDecodeError as e:
+        logging.error(f"Failed to parse AI response: {e}")
+        raise HTTPException(status_code=500, detail="Failed to parse AI response")
+    except Exception as e:
+        logging.error(f"Career analysis error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@api_router.get("/career/analysis/{analysis_id}")
+async def get_analysis(analysis_id: str):
+    analysis = await db.career_analyses.find_one({"id": analysis_id}, {"_id": 0})
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+    
+    if isinstance(analysis['created_at'], str):
+        analysis['created_at'] = datetime.fromisoformat(analysis['created_at'])
+    
+    return analysis
+
+
+@api_router.get("/student/history/{student_name}")
+async def get_student_history(student_name: str):
+    analyses = await db.career_analyses.find(
+        {"student_name": student_name}, 
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    
+    for analysis in analyses:
+        if isinstance(analysis['created_at'], str):
+            analysis['created_at'] = datetime.fromisoformat(analysis['created_at'])
+    
+    return analyses
+
+
+app.include_router(api_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+@app.on_event("shutdown")
+async def shutdown_db_client():
+    client.close()
+
+
